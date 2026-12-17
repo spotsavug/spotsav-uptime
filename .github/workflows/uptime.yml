@@ -44,3 +44,4 @@ jobs:
           check "https://api.spotsav.com/up" || failed=1
           check "https://www.spotsav.com" || failed=1
           exit $failed
+          
