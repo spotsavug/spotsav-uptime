@@ -1,0 +1,46 @@
+# Spot Sav uptime check.
+#
+# Every 10 minutes GitHub opens the site and the API from outside AWS. If one
+# doesn't answer (after 3 tries, 30 s apart, so a single slow moment isn't an
+# alert), the run fails and GitHub emails the account that last changed this
+# file ("Failed workflow" email: GitHub > Settings > Notifications > Actions).
+#
+# Scheduled runs can start 5-15 minutes late; GitHub pauses schedules in a
+# public repo after 60 days without commits (it emails first; re-enable in
+# the Actions tab).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: # "Run workflow" button, to test by hand
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the site and the API
+        shell: bash
+        run: |
+          check() {
+            local url="$1" code
+            for try in 1 2 3; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" -L --max-time 20 "$url" || true)
+              if [ "$code" = "200" ]; then
+                echo "OK   $url ($code)"
+                return 0
+              fi
+              echo "try $try: $url answered '${code:-nothing}'"
+              [ "$try" -lt 3 ] && sleep 30
+            done
+            echo "::error title=Spot Sav is down::$url did not answer 200 after 3 tries (last: ${code:-no answer})"
+            return 1
+          }
+
+          failed=0
+          check "https://api.spotsav.com/up" || failed=1
+          check "https://www.spotsav.com" || failed=1
+          exit $failed
